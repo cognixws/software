@@ -34,7 +34,7 @@ const hexRe = /^[0-9a-f]{64}$/;
 // A PEP 508 environment marker, and nothing else: variables, comparison
 // operators, and/or/not/in, parentheses and quoted plain strings. The app
 // writes the marker into a requirements line, so a marker is never free text.
-const markerTokenRe = /^(?:\s+|[()]|===|==|!=|<=|>=|~=|<|>|\b(?:and|or|not|in)\b|\b(?:python_version|python_full_version|os_name|sys_platform|platform_machine|platform_python_implementation|platform_release|platform_system|platform_version|implementation_name|implementation_version|extra)\b|'[A-Za-z0-9_.*+ ,-]{0,60}'|"[A-Za-z0-9_.*+ ,-]{0,60}")/;
+const markerTokenRe = /^(?: +|[()]|===|==|!=|<=|>=|~=|<|>|\b(?:and|or|not|in)\b|\b(?:python_version|python_full_version|os_name|sys_platform|platform_machine|platform_python_implementation|platform_release|platform_system|platform_version|implementation_name|implementation_version|extra)\b|'[A-Za-z0-9_.*+ ,-]{0,60}'|"[A-Za-z0-9_.*+ ,-]{0,60}")/;
 export function plainMarker(m) {
   if (typeof m !== "string" || m.length === 0 || m.length > 300) return false;
   let rest = m;

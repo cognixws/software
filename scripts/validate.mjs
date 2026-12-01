@@ -278,7 +278,7 @@ export function validateEntry(e) {
       const t = p.tool;
       if (!t || !str(t.package) || !pypiRe.test(t.package) || !str(t.version) || !pyVersionRe.test(t.version)) bad("uv-tool needs a PyPI package and its pinned version");
       if ((t?.extras || []).length > 8 || !(t?.extras || []).every((x) => str(x) && extraRe.test(x))) bad("uv-tool takes at most 8 plain extras");
-      if (t?.python !== undefined && !pythonRe.test(t.python)) bad("uv-tool python must be a version such as 3.12");
+      if (!pythonRe.test(t?.python ?? "")) bad("uv-tool python must be a version such as 3.12");
       if (!str(t?.resolvedAt) || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(t.resolvedAt) || Number.isNaN(Date.parse(t.resolvedAt)) || new Date(t.resolvedAt).getUTCFullYear() < 2020) bad("uv-tool needs resolvedAt, the UTC time its dependencies were resolved");
       // Owner decision 2026-12-01 (b): every dependency by hash, from scripts/lock-uv.mjs.
       if (t) for (const m of lockProblems(t)) bad(`uv-tool lock: ${m}`);

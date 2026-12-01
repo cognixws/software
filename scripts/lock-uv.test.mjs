@@ -124,5 +124,9 @@ test("a lock that the tool is not part of is held back, not written", () => {
 
 test("markers are PEP 508 and nothing else", () => {
   for (const ok of ["sys_platform == 'win32'", "python_full_version >= '3.12' and platform_machine != 'x86_64'", "(os_name == 'nt') or implementation_name == 'pypy'", "extra == 'all'"]) assert.ok(plainMarker(ok), ok);
-  for (const bad of ["$(id)", "sys_platform == 'win32' --hash=sha256:" + "a".repeat(64), "__import__('os')", "x; rm", "sys_platform == 'a\nb'", "", "python_version > '3' # c"]) assert.ok(!plainMarker(bad), bad);
+  for (const bad of ["sys_platform == 'win32'\nin", "sys_platform\t==\u00a0'win32'", "$(id)", "sys_platform == 'win32' --hash=sha256:" + "a".repeat(64), "__import__('os')", "x; rm", "sys_platform == 'a\nb'", "", "python_version > '3' # c"]) assert.ok(!plainMarker(bad), bad);
+});
+
+test("the validator refuses a uv-tool without python (the lock was made for one)", () => {
+  assert.notDeepEqual(validateEntry(uvEntry(tool({ python: undefined }))), []);
 });
