@@ -1,0 +1,104 @@
+name: lock-uv
+
+# The uv-tool locks (owner decision of 2026-12-01, option b). Every uv-tool
+# entry carries `tool.lock`: each package it needs, by SHA-256, resolved by
+# `uv pip compile --universal --generate-hashes --no-build` at `tool.resolvedAt`
+# (scripts/lock-uv.mjs). The app installs exactly that list with
+# `--require-hashes --no-deps --no-build`, so a file not in the lock does not
+# install and nothing is resolved or built on the person's computer.
+#
+# Mondays 06:30 UTC (after curate) it resolves each entry again at today's
+# date and, when any package moved, opens ONE pull request (branch
+# curator/uv-locks) whose body is the table of packages that changed. Run by
+# hand, it can lock a newly added entry (the default) or refresh them all.
+# It never merges and never signs: a maintainer reads the table (a new package
+# in the list is the part to read twice) and merges, and only the merge reaches
+# publish.yml and its signing environment. Same token and same reasons as
+# curate.yml: CURATOR_TOKEN is exposed to the one step that pushes, never to
+# the script that resolves; main's branch protection is what stops a push.
+
+on:
+  schedule:
+    - cron: "30 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      refresh:
+        description: "Resolve again today (new transitive versions); off locks only entries without a current lock"
+        type: boolean
+        default: true
+      dry_run:
+        description: "Report only: change nothing, open nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lock-uv
+  cancel-in-progress: false
+
+jobs:
+  lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      DRY_RUN: ${{ inputs.dry_run }}
+      REFRESH: ${{ github.event_name == 'schedule' || inputs.refresh }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The token is there
+        if: env.DRY_RUN != 'true'
+        env:
+          CURATOR_TOKEN: ${{ secrets.CURATOR_TOKEN }}
+        run: |
+          if [ -z "$CURATOR_TOKEN" ]; then
+            echo "CURATOR_TOKEN is not set: add it as a repository secret (see curate.yml)" >&2
+            exit 1
+          fi
+      - name: uv (Astral's installer, version pinned)
+        run: |
+          curl -LsSf https://astral.sh/uv/0.10.9/install.sh | env UV_NO_MODIFY_PATH=1 UV_INSTALL_DIR="$RUNNER_TEMP/uv" sh
+          echo "$RUNNER_TEMP/uv" >> "$GITHUB_PATH"
+      - name: Resolve and lock
+        id: lock
+        run: |
+          flags=(--report "$RUNNER_TEMP/audit.md" --summary "$RUNNER_TEMP/summary.json")
+          if [ "$REFRESH" = "true" ]; then flags+=(--refresh); fi
+          node scripts/lock-uv.mjs "${flags[@]}"
+          cat "$RUNNER_TEMP/audit.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: What was changed is still a valid registry
+        if: steps.lock.outputs.changed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node --test scripts/*.test.mjs
+          node scripts/build.mjs --check
+          node scripts/lock-uv.mjs --check
+          mapfile -t files < <(git diff --name-only -- entries)
+          args=()
+          for f in "${files[@]}"; do args+=(--entry "$f"); done
+          node scripts/validate.mjs --online "${args[@]}"
+      - name: Open or update the one pull request
+        if: steps.lock.outputs.changed == 'true' && env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.CURATOR_TOKEN }}
+        run: |
+          branch=curator/uv-locks
+          git config user.name "cognixws-curator"
+          git config user.email "curator@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add -- entries
+          git commit -q -m "catalog: uv-tool locks $(date -u +%F)" -m "Locks moved by .github/workflows/lock-uv.yml; the table of packages is in the pull request."
+          gh auth setup-git
+          git push --force origin "$branch"
+          title="catalog: uv-tool locks $(date -u +%F)"
+          number=$(gh pr list --head "$branch" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh pr edit "$number" --title "$title" --body-file "$RUNNER_TEMP/audit.md"
+            echo "updated pull request #$number"
+          else
+            gh pr create --head "$branch" --base main --title "$title" --body-file "$RUNNER_TEMP/audit.md"
+          fi

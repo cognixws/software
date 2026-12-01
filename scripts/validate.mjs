@@ -21,6 +21,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readTree, placementProblems, assemble } from "./tree.mjs";
 import { categories } from "./categories.mjs";
+import { lockProblems } from "./lock-uv.mjs";
 
 const argv = process.argv.slice(2);
 const args = new Set(argv);
@@ -240,7 +241,7 @@ export function validateEntry(e) {
   for (const k of Object.keys(p)) if (!platformKeys.has(k)) bad(`unknown platform field "${k}"`);
   if (p.hosts !== undefined && !(Array.isArray(p.hosts) && p.hosts.every(str))) bad("hosts must be a list of host names");
   if (p.repo !== undefined) closedKeys(p.repo, ["url", "suite", "components", "key", "fingerprint"], "repo", bad);
-  if (p.tool !== undefined) closedKeys(p.tool, ["package", "version", "extras", "python", "resolvedAt"], "tool", bad);
+  if (p.tool !== undefined) closedKeys(p.tool, ["package", "version", "extras", "python", "resolvedAt", "lock"], "tool", bad);
   if (p.dist !== undefined) closedKeys(p.dist, ["version", "sha256"], "dist", bad);
   if (!str(p.driver) || !Object.hasOwn(drivers, p.driver) || p.driver === "winget") {
     bad(`unknown driver "${p.driver}" for a Linux platform`);
@@ -277,8 +278,10 @@ export function validateEntry(e) {
       const t = p.tool;
       if (!t || !str(t.package) || !pypiRe.test(t.package) || !str(t.version) || !pyVersionRe.test(t.version)) bad("uv-tool needs a PyPI package and its pinned version");
       if ((t?.extras || []).length > 8 || !(t?.extras || []).every((x) => str(x) && extraRe.test(x))) bad("uv-tool takes at most 8 plain extras");
-      if (t?.python !== undefined && !pythonRe.test(t.python)) bad("uv-tool python must be a version such as 3.12");
+      if (!pythonRe.test(t?.python ?? "")) bad("uv-tool python must be a version such as 3.12");
       if (!str(t?.resolvedAt) || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(t.resolvedAt) || Number.isNaN(Date.parse(t.resolvedAt)) || new Date(t.resolvedAt).getUTCFullYear() < 2020) bad("uv-tool needs resolvedAt, the UTC time its dependencies were resolved");
+      // Owner decision 2026-12-01 (b): every dependency by hash, from scripts/lock-uv.mjs.
+      if (t) for (const m of lockProblems(t)) bad(`uv-tool lock: ${m}`);
       if (!(e.dependsOn || []).includes("uv")) bad("uv-tool entries depend on uv");
       if (p.package || p.packages?.length || p.script || p.repo || p.hosts?.length || (p.env && Object.keys(p.env).length)) bad("uv-tool takes only its tool");
       break;
