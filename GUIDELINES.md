@@ -29,6 +29,7 @@ reviewer merges only when every line below holds.
   vendor's release and compares its hash with the pin, and a checksums file,
   when named, must list the same hash. `vendor-script`: CI prints the script's SHA-256;
   read the script once.
+- `uv-tool`: the entry names `python` and carries `tool.lock`, made by `scripts/lock-uv.mjs` (never by hand): every package it needs, by SHA-256, wheels only (`--no-build`; a package that ships only as source cannot be locked, so the tool waits for one that does). Proven in clean `ubuntu:24.04` and `debian:12` containers with the app's container proof (install, a real job, remove). A lock pull request is read as a diff of packages.
 - Root (`apt`, `apt-repo`) and code (`cli`, `setup`) entries reach people with
   the next app release; say so in the pull request.
 
